@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <style>
+    *{box-sizing:border-box} body{margin:0;background:#101b22;color:#eaf3f5;font:16px system-ui,sans-serif}
+    main{max-width:900px;margin:auto;padding:20px 16px 32px} header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    h1{font-size:32px;letter-spacing:3px;margin:0} h2{font-size:20px;margin:20px 0 10px}
+    .sub,.muted{color:#a7bac5;font-size:13px} button,select,input{font:inherit}
+    button{cursor:pointer;border:1px solid #405662;border-radius:12px;background:#1d303b;color:#eaf3f5;padding:12px;font-weight:650}
+    button[aria-pressed=true]{background:#126b70;border-color:#50d1c8}
+    button:disabled{opacity:.5;cursor:default}
+    .tabs,.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+    .status{border:1px solid #405662;border-radius:12px;padding:12px;margin:16px 0;background:#172832}
+    .dot{display:inline-block;width:10px;height:10px;background:#80929c;border-radius:50%;margin-right:8px}
+    .dot.live{background:#52dfae;box-shadow:0 0 10px #52dfae}
+    .dot.paused{background:#ffc36a}
+    .lists{display:grid;gap:14px}
+    .listPanel{background:#172832;border:2px solid #344955;border-radius:16px;padding:12px}
+    .listPanel.active{border-color:#50d1c8}
+    .listHead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+    .listHead h2{font-size:clamp(25px,6vw,36px);margin:0;letter-spacing:1px}
+    .listRow{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid #344955;padding:7px 4px}
+    .listRow .value{font-size:clamp(25px,6vw,38px)}
+    .listRow .name{font-size:17px}
+    .badge{font-size:11px;background:#126b70;border-radius:20px;padding:5px 9px}
+    .listPanel:not(.active) .badge{display:none}
+    .card{background:#192c36;border:1px solid #334956;border-radius:14px;padding:14px;min-width:0}
+    .value{font-size:clamp(28px,7vw,46px);font-weight:750;color:#66ded2;font-variant-numeric:tabular-nums}
+    .name{font-size:12px;font-weight:700;letter-spacing:.5px}
+    .actions button{min-height:68px;font-size:20px;touch-action:manipulation;user-select:none}
+    #start{background:#08777b;border-color:#50d1c8} #send{background:#263e49}
+    .panel{border-top:1px solid #344955;margin-top:18px;padding-top:12px}
+    details{margin:12px 0;color:#c5d4dc} summary{cursor:pointer}
+    #message{min-height:24px;overflow-wrap:anywhere} #error{color:#ffb4a9;white-space:pre-wrap}
+    #log{padding-left:20px;font-size:14px;max-height:180px;overflow:auto}
+    select,input{max-width:100%;border:1px solid #405662;background:#172832;color:#fff;padding:8px;border-radius:8px}
+    dialog{background:#1b303a;color:#fff;border:1px solid #54717e;border-radius:16px;max-width:90vw}
+    dialog::backdrop{background:#0009}
+    @media(max-width:440px){main{padding:14px 12px}}
+  </style>
+</head>
+<body>
+<main>
+<details id="connectPanel" class="status" open>
+<summary>Conexión a Google Sheets</summary>
+<form id="connectForm">
+<p><label>URL de Apps Script /exec <input id="endpoint" type="url" required placeholder="https://script.google.com/macros/s/.../exec" style="width:100%"></label></p>
+<p><label>Clave privada <input id="secret" type="password" required autocomplete="off"></label></p>
+<button id="connectButton">Conectar</button>
+<p id="connectionStatus" role="status">Conecta antes de iniciar la escucha.</p>
+</form>
+</details>
+  <header><div><h1>SARA</h1><div class="sub">Control de movimientos</div></div><div class="muted" id="sync">Conectando…</div></header>
+  <h2>Modo</h2>
+  <div class="tabs"><button id="alfa" aria-pressed="false">MODO ALFA</button><button id="beta" aria-pressed="true">MODO BETA</button></div>
+  <section id="betaPanel">
+    <h2>Sección</h2>
+    <div class="tabs"><button id="entradas" aria-pressed="true">ENTRADAS</button><button id="salidas" aria-pressed="false">SALIDAS</button></div>
+    <div class="lists">
+      <section id="panelENTRADAS" class="listPanel active"><div class="listHead"><h2>ENTRADAS</h2><span class="badge">ACTIVA</span></div><div id="listENTRADAS"></div></section>
+      <section id="panelSALIDAS" class="listPanel"><div class="listHead"><h2>SALIDAS</h2><span class="badge">ACTIVA</span></div><div id="listSALIDAS"></div></section>
+    </div>
+  </section>
+  <section id="alfaPanel" hidden><h2>Modo Alfa</h2><p>Sección pendiente de desarrollar.</p></section>
+  <div class="status"><div><span class="dot" id="dot"></span><strong id="status">Detenido</strong></div>
+    <div class="muted" id="hint">Pulsa START para activar el micrófono.</div></div>
+  <div class="actions"><button id="start">START</button><button id="send" disabled>ENVIAR</button></div>
+  <div class="muted">Mantén pulsado el botón izquierdo durante 3 segundos para reiniciar.</div>
+  <div class="panel"><div class="muted">Última respuesta</div><div id="message" aria-live="polite">Esperando inicio.</div><div id="error" role="alert"></div></div>
+  <details><summary>Comandos de voz</summary>
+    <ul>
+      <li>SARA 1 paletina · SARA 2 europeos</li>
+      <li>SARA RESTA 1 PALETINA</li>
+      <li>SARA ELIMINA PALETINA</li>
+      <li>SARA PAUSA · SARA CONTINUA · SARA ALTO</li>
+      <li>SARA RESETEA (confirmación de ambas secciones)</li>
+      <li>SARA TODO EL TOTAL · SARA TOTAL PALETINAS</li>
+      <li>SARA SECCION ENTRADAS · SARA SECCION SALIDAS</li>
+      <li>SARA MODO ALFA · SARA MODO BETA</li>
+    </ul>
+  </details>
+  <details><summary>Voz y diagnóstico</summary>
+    <p><label>Voz de respuesta <select id="voice"><option value="">Automática</option></select></label></p>
+    <p><label><input id="audio" type="checkbox" checked> Respuestas habladas</label></p>
+    <p><label><input id="strict" type="checkbox"> Confirmar cada movimiento por voz o pantalla</label></p>
+    <p class="muted">Activa la confirmación en entornos especialmente ruidosos.</p>
+    <p class="muted">En voz, todos los comandos requieren SARA. Usa un micrófono cercano si hay maquinaria o conversaciones.</p>
+    <p class="muted">Prueba de comando escrito, disponible después de START.</p>
+    <form id="testForm"><input id="testInput" placeholder="SARA 1 PALETINA" autocomplete="off"><button>Procesar</button></form>
+    <ol id="log"></ol><button id="retry" hidden>Reintentar sincronización</button>
+  </details>
+</main>
+<dialog id="moveDialog"><h2>Confirmar movimiento</h2><p id="moveQuestion"></p>
+  <div class="tabs"><button id="cancelMove">Cancelar</button><button id="confirmMove">Confirmar</button></div>
+  <p class="muted">Di SARA CONFIRMA o SARA CANCELA.</p>
+</dialog>
+<dialog id="resetDialog"><h2>¿Reiniciar los contadores?</h2>
+  <p>Se pondrán a cero todos los productos de ENTRADAS y SALIDAS. El historial se conservará.</p>
+  <div class="tabs"><button id="cancelReset">Cancelar</button><button id="confirmReset">Reiniciar</button></div>
+</dialog>
+<script>
+const SaraMotor = (() => {
+  const items = ['PALETINA','EUROPEO','DOBLE','JAULA','T','T DOBLE'];
+  const words = {
+    CERO:0, UNO:1, UN:1, UNA:1, DOS:2, TRES:3, CUATRO:4, CINCO:5, SEIS:6,
+    SIETE:7, OCHO:8, NUEVE:9, DIEZ:10, ONCE:11, DOCE:12, TRECE:13,
+    CATORCE:14, QUINCE:15, DIECISEIS:16, DIECISIETE:17, DIECIOCHO:18,
+    DIECINUEVE:19, VEINTE:20, VEINTIUNO:21, VEINTIDOS:22, VEINTITRES:23,
+    VEINTICUATRO:24, VEINTICINCO:25, VEINTISEIS:26, VEINTISIETE:27,
+    VEINTIOCHO:28, VEINTINUEVE:29, TREINTA:30, CUARENTA:40, CINCUENTA:50,
+    SESENTA:60, SETENTA:70, OCHENTA:80, NOVENTA:90, CIEN:100,
+    DOSCIENTOS:200, TRESCIENTOS:300, CUATROCIENTOS:400, QUINIENTOS:500,
+    SEISCIENTOS:600, SETECIENTOS:700, OCHOCIENTOS:800, NOVECIENTOS:900
+  };
+  const names = {
+    PALETINA:'PALETINA', PALETINAS:'PALETINA', PALETENA:'PALETINA', PALETENAS:'PALETINA',
+    EUROPEO:'EUROPEO', EUROPEOS:'EUROPEO', DOBLE:'DOBLE', DOBLES:'DOBLE',
+    JAULA:'JAULA', JAULAS:'JAULA', T:'T', TES:'T', TE:'T',
+    'T DOBLE':'T DOBLE', 'TE DOBLE':'T DOBLE', 'T DOBLES':'T DOBLE'
+  };
+  function norm(s) {
+    return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase()
+      .replace(/[^A-Z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+  }
+  function number(s) {
+    if (/^\d+$/.test(s)) return Number(s);
+    if (Object.prototype.hasOwnProperty.call(words,s)) return words[s];
+    const m = s.match(/^(TREINTA|CUARENTA|CINCUENTA|SESENTA|SETENTA|OCHENTA|NOVENTA) Y (UNO|UN|UNA|DOS|TRES|CUATRO|CINCO|SEIS|SIETE|OCHO|NUEVE)$/);
+    if (m) return words[m[1]] + words[m[2]];
+    const h = s.match(/^CIENTO (.+)$/);
+    if (h) { const n = number(h[1]); if (n > 0 && n < 100) return 100+n; }
+    return NaN;
+  }
+  function movement(s, op) {
+    // Consume every word. Longest product name first.
+    const tokens = s.split(' '), result = [];
+    while (tokens.length) {
+      let found = false;
+      for (let k=1; k<=Math.min(5,tokens.length-1) && !found; k++) {
+        const qty = number(tokens.slice(0,k).join(' '));
+        if (!Number.isSafeInteger(qty) || qty < 1 || qty > 9999) continue;
+        for (const len of [2,1]) {
+          const key = tokens.slice(k,k+len).join(' ');
+          if (tokens.length >= k+len && Object.prototype.hasOwnProperty.call(names,key)) {
+            result.push({op, qty, item:names[key]});
+            tokens.splice(0,k+len); found = true; break;
+          }
+        }
+      }
+      if (!found) return null;
+    }
+    return result.length ? {type:'MOVE', moves:result} : null;
+  }
+  function parse(raw) {
+    let s = norm(raw);
+    // A standalone ELIMINA is accepted as explicitly requested.
+    if (!s.startsWith('SARA ')) {
+      const m = s.match(/^ELIMINA (.+)$/);
+      return m && Object.prototype.hasOwnProperty.call(names,m[1]) ? {type:'MOVE',moves:[{op:'DELETE',item:names[m[1]]}]} : null;
+    }
+    s = s.slice(5);
+    const fixed = {'PAUSA':'PAUSE','CONTINUA':'CONTINUE','ALTO':'STOP','RESETEA':'RESET',
+      'TODO EL TOTAL':'ALL','CONFIRMA':'CONFIRM','CANCELA':'CANCEL'};
+    if (fixed[s]) return {type:fixed[s]};
+    let m = s.match(/^SECCION (ENTRADA|ENTRADAS|SALIDA|SALIDAS)$/);
+    if (m) return {type:'SECTION',section:m[1].startsWith('ENTRADA') ? 'ENTRADAS' : 'SALIDAS'};
+    m = s.match(/^MODO (ALFA|BETA)$/);
+    if (m) return {type:'MODE',mode:m[1]};
+    m = s.match(/^TOTAL (.+)$/);
+    if (m && Object.prototype.hasOwnProperty.call(names,m[1])) return {type:'TOTAL',item:names[m[1]]};
+    m = s.match(/^ELIMINA (.+)$/);
+    if (m && Object.prototype.hasOwnProperty.call(names,m[1])) return {type:'MOVE',moves:[{op:'DELETE',item:names[m[1]]}]};
+    if (s.startsWith('RESTA ')) return movement(s.slice(6),'SUB');
+    return movement(s,'ADD');
+  }
+  function label(item, qty) {
+    const plurals = {PALETINA:'paletinas', EUROPEO:'europeos', DOBLE:'dobles',
+      JAULA:'jaulas', T:'tes', 'T DOBLE':'tes dobles'};
+    return qty === 1 ? item.toLowerCase() : plurals[item];
+  }
+  return {parse, norm, label, items};
+})();
+</script>
+
+<script>
+(() => {
+  let endpoint = '', key = '';
+  const $ = id => document.getElementById(id);
+  const valid = s => /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(s);
+  function request(url, secret, method, arg) {
+    return new Promise((resolve,reject) => {
+      const id = crypto.randomUUID();
+      const frame = document.createElement('iframe');
+      frame.name = 'sara_'+id; frame.hidden = true;
+      const form = document.createElement('form');
+      form.method = 'POST'; form.action = url; form.target = frame.name; form.hidden = true;
+      const input = document.createElement('input'); input.name = 'payload'; input.type = 'hidden';
+      input.value = JSON.stringify({key:secret,method,arg,origin:location.origin,requestId:id});
+      form.append(input);
+      let timer;
+      function cleanup() {
+        clearTimeout(timer); window.removeEventListener('message',receive); form.remove(); frame.remove();
+      }
+      function receive(ev) {
+        const d = ev.data;
+        // HtmlService puede usar un iframe anidado en googleusercontent.com.
+        if (!/^https:\/\/([a-z0-9-]+\.)*googleusercontent\.com$/i.test(ev.origin) &&
+            ev.origin !== 'https://script.google.com') return;
+        if (!d || d.channel !== 'sara-frame-v1' || d.id !== id) return;
+        cleanup();
+        if (!d.data || !d.data.ok) reject(new Error(d.data?.error || 'Solicitud rechazada.'));
+        else resolve(d.data.result);
+      }
+      window.addEventListener('message',receive);
+      timer = setTimeout(() => {
+        cleanup(); reject(new Error('Sin respuesta. Revisa la URL y el acceso de la implementación.'));
+      },45000);
+      document.body.append(frame,form);
+      form.submit();
+    });
+  }
+  $('connectForm').onsubmit = async ev => {
+    ev.preventDefault();
+    const url = $('endpoint').value.trim().replace(/\/$/,'');
+    const secret = $('secret').value.trim();
+    if (!valid(url) || secret.length < 20) {
+      $('connectionStatus').textContent = 'Introduce la URL /exec y la clave privada de SARA.'; return;
+    }
+    $('connectionStatus').textContent = 'Conectando…';
+    $('connectButton').disabled = true;
+    try {
+      await request(url,secret,'getSARA');
+      endpoint = url; key = secret;
+      $('secret').value = '';
+      $('connectionStatus').textContent = 'Conectado a Sheets.';
+      $('connectPanel').open = false;
+      window.dispatchEvent(new Event('sara-connected'));
+    } catch (e) {
+      $('connectionStatus').textContent = 'No conectado. '+e.message;
+    } finally { $('connectButton').disabled = false; }
+  };
+  window.saraIsConnected = () => !!(endpoint && key);
+  window.saraRpc = (method,arg) => {
+    if (!endpoint || !key) return Promise.reject(new Error('Conecta SARA con la URL y la clave privada.'));
+    return request(endpoint,key,method,arg);
+  };
+})();
+
+</script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const sections = ['ENTRADAS','SALIDAS'];
+  let section = 'ENTRADAS', mode = 'BETA', life = 'off', ready = false;
+  let state = {}, revision = -1, recognition = null, restartTimer = null;
+  let speaking = false, speechSerial = 0, wakeUntil = 0;
+  let queue = [], draining = false, blocked = false, resetOpen = false, proposed = null;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const storageKey = 'sara-beta-queue-v1';
+  const uid = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() :
+    Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-'+Math.random().toString(36).slice(2);
+  try {
+    queue = JSON.parse(sessionStorage.getItem(storageKey) || '[]');
+    if (!Array.isArray(queue)) queue = [];
+  } catch (_) {}
+  function persist() {
+    try { sessionStorage.setItem(storageKey, JSON.stringify(queue)); } catch (_) {}
+    syncLabel();
+  }
+  function rpc(name, arg) {
+    return new Promise((resolve,reject) => {
+      if (window.saraRpc) { window.saraRpc(name,arg).then(resolve,reject); return; }
+      if (!(window.google && google.script && google.script.run)) {
+        reject(new Error('Abre la aplicación publicada en Apps Script.')); return;
+      }
+      const run = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
+      if (arg === undefined) run[name](); else run[name](arg);
+    });
+  }
+  function errorText(e) { return e && e.message ? e.message : String(e); }
+  function error(s) { $('error').textContent = s || ''; }
+  function syncLabel() {
+    $('sync').textContent = queue.length ? queue.length+' pendiente(s)' : ready ? 'Sincronizado' : 'Sin conexión';
+    $('retry').hidden = !blocked;
+  }
+  function log(s) {
+    const li = document.createElement('li'); li.textContent = s;
+    $('log').prepend(li);
+    while ($('log').children.length > 30) $('log').lastChild.remove();
+  }
+  function render() {
+    sections.forEach(sec => {
+      const active = section === sec;
+      $(sec.toLowerCase()).setAttribute('aria-pressed', String(active));
+      $('panel'+sec).classList.toggle('active',active);
+      const box = $('list'+sec);
+      box.replaceChildren();
+      SaraMotor.items.forEach(item => {
+        const row = document.createElement('div'); row.className = 'listRow';
+        const name = document.createElement('span'); name.className = 'name'; name.textContent = item;
+        const value = document.createElement('span'); value.className = 'value';
+        value.textContent = state[sec] ? state[sec][item] : '—';
+        row.append(name,value); box.append(row);
+      });
+    });
+    $('betaPanel').hidden = mode !== 'BETA';
+    $('alfaPanel').hidden = mode !== 'ALFA';
+    $('alfa').setAttribute('aria-pressed',String(mode === 'ALFA'));
+    $('beta').setAttribute('aria-pressed',String(mode === 'BETA'));
+    $('start').textContent = life === 'off' ? 'START' : life === 'live' ? 'PAUSAR' : 'CONTINUAR';
+    $('status').textContent = life === 'off' ? 'Detenido' : life === 'paused' ? 'En pausa' : 'Escucha activa';
+    $('dot').className = 'dot '+(life === 'live' ? 'live' : life === 'paused' ? 'paused' : '');
+    $('hint').textContent = life === 'off' ? 'Pulsa START para activar el micrófono.' :
+      life === 'paused' ? 'Solo se aceptan comandos de control, como SARA CONTINUA.' :
+      'Di SARA seguido del comando. Destino '+section+'.';
+    syncLabel();
+  }
+  function apply(result) {
+    if (result && result.revision >= revision) {
+      state = result.state; revision = result.revision; ready = true; render();
+    }
+  }
+  function voices() { return window.speechSynthesis ? speechSynthesis.getVoices() : []; }
+  function loadVoices() {
+    const selected = $('voice').value;
+    $('voice').replaceChildren(new Option('Automática',''));
+    voices().filter(v => /^es/i.test(v.lang)).forEach(v => $('voice').add(new Option(v.name+' · '+v.lang,v.voiceURI)));
+    if ([...$('voice').options].some(o => o.value === selected)) $('voice').value = selected;
+  }
+  if (window.speechSynthesis) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+  function stopRecognition() {
+    clearTimeout(restartTimer); restartTimer = null; wakeUntil = 0;
+    if (recognition) {
+      const r = recognition; recognition = null;
+      r.onresult = r.onend = r.onerror = null;
+      try { r.abort(); } catch (_) {}
+    }
+  }
+  function scheduleListen(delay = 450) {
+    clearTimeout(restartTimer);
+    if (life !== 'off' && !speaking) restartTimer = setTimeout(listen, delay);
+  }
+  function say(message) {
+    $('message').textContent = message; log(message);
+    if (!$('audio').checked || !window.speechSynthesis) { scheduleListen(); return; }
+    stopRecognition(); speaking = true;
+    const token = ++speechSerial;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(message);
+    u.lang = 'es-ES'; u.rate = 1;
+    const es = voices().filter(v => /^es/i.test(v.lang));
+    const chosen = es.find(v => v.voiceURI === $('voice').value) ||
+      es.find(v => /helena|elvira|mónica|monica|paulina|sabina|female|mujer/i.test(v.name)) ||
+      es.find(v => v.lang === 'es-ES') || es[0];
+    if (chosen) u.voice = chosen;
+    const done = () => {
+      if (token !== speechSerial || !speaking) return;
+      speaking = false; scheduleListen(650);
+    };
+    u.onend = done; u.onerror = done;
+    // Algunos motores no emiten onend al perder el audio.
+    setTimeout(() => { if (token === speechSerial && speaking) { speechSynthesis.cancel(); done(); } },
+      Math.max(10000, message.length*180));
+    speechSynthesis.speak(u);
+  }
+  function listen() {
+    if (life === 'off' || speaking || recognition || !SR) return;
+    const r = new SR(); recognition = r;
+    const handled = new Set();
+    r.lang = 'es-ES'; r.continuous = true; r.interimResults = false; r.maxAlternatives = 1;
+    r.onresult = ev => {
+      if (recognition !== r || speaking) return;
+      for (let i=ev.resultIndex; i<ev.results.length; i++) {
+        const result = ev.results[i];
+        if (!result.isFinal || handled.has(i)) continue;
+        handled.add(i);
+        const alt = result[0];
+        // La confianza del navegador puede faltar o valer cero.
+        if (typeof alt.confidence === 'number' && alt.confidence > 0 && alt.confidence < 0.75) continue;
+        let phrase = SaraMotor.norm(alt.transcript);
+        const now = Date.now();
+        if (phrase === 'SARA') { wakeUntil = now+4000; continue; }
+        if (!phrase.startsWith('SARA ')) {
+          if (now > wakeUntil) continue;
+          phrase = 'SARA '+phrase;
+        }
+        wakeUntil = 0;
+        const cmd = SaraMotor.parse(phrase);
+        if (!cmd) { say('No he entendido el comando.'); break; }
+        handle(cmd);
+        if (speaking || life === 'off') break;
+      }
+    };
+    r.onerror = ev => {
+      if (recognition !== r) return;
+      if (['not-allowed','service-not-allowed','audio-capture','language-not-supported'].includes(ev.error)) {
+        life = 'off'; stopRecognition(); render();
+        error('Micrófono no disponible ('+ev.error+'). Revisa permisos y compatibilidad del navegador.');
+      } else if (ev.error === 'network') {
+        error('El servicio de reconocimiento de voz no está disponible.');
+      }
+    };
+    r.onend = () => {
+      if (recognition === r) { recognition = null; scheduleListen(800); }
+    };
+    try { r.start(); } catch (e) {
+      recognition = null; life = 'off'; render(); error('No se pudo iniciar el micrófono. '+errorText(e));
+    }
+  }
+  function setLife(next, announce = true) {
+    life = next; stopRecognition(); render();
+    if (next !== 'off' && !SR) error('Este navegador no ofrece reconocimiento de voz. Puedes probar comandos escritos.');
+    else error('');
+    const msg = next === 'live' ? 'Escucha activada.' : next === 'paused' ? 'En pausa.' : 'Escucha detenida.';
+    if (announce) say(msg); else if (next !== 'off') listen();
+  }
+  function selectSection(sec) {
+    section = sec; mode = 'BETA'; render(); say('Sección '+sec.toLowerCase()+'.');
+  }
+  function selectMode(m) {
+    mode = m; render(); say('Modo '+m.toLowerCase()+'.');
+  }
+  function enqueue(moves) {
+    if (!ready) { say('Espera a que se conecte la hoja.'); return; }
+    moves.forEach(m => queue.push({...m, id:uid(), section}));
+    persist(); drain();
+  }
+  function describe(c) {
+    if (c.op === 'RESET') return 'Contadores reiniciados.';
+    if (c.op === 'DELETE') return 'Eliminadas todas las '+SaraMotor.label(c.item,2)+' de '+c.section.toLowerCase()+'.';
+    return (c.op === 'ADD' ? 'Sumado ' : 'Restado ')+c.qty+' '+SaraMotor.label(c.item,c.qty)+' en '+c.section.toLowerCase()+'.';
+  }
+  async function drain() {
+    if (draining || blocked || !ready || !queue.length) return;
+    draining = true;
+    const messages = [];
+    while (queue.length) {
+      const c = queue[0];
+      try {
+        const result = await rpc('moverSARA',c);
+        apply(result); queue.shift(); persist();
+        messages.push(describe(c));
+        if (result.summaryWarning) error('Movimiento guardado. El resumen se actualizará al reconectar.');
+        else error('');
+      } catch (e) {
+        const msg = errorText(e);
+        // Estos errores son rechazos definitivos del servidor.
+        if (/No hay cantidad suficiente|Cantidad inválida|Cantidad fuera de rango|Sección o producto inválido|Operación inválida|Falta confirmar/.test(msg)) {
+          queue.shift(); persist(); messages.push(msg); error(msg);
+          continue;
+        }
+        blocked = true; persist();
+        error('Guardado sin confirmar. Reintenta la sincronización. '+msg);
+        messages.push('No he podido confirmar el guardado.');
+        break;
+      }
+    }
+    draining = false;
+    if (messages.length) say(messages.join(' '));
+  }
+  function propose(moves) {
+    proposed = moves;
+    const desc = moves.map(m => m.op === 'DELETE' ? 'Eliminar '+m.item.toLowerCase() :
+      (m.op === 'ADD' ? 'Sumar ' : 'Restar ')+m.qty+' '+SaraMotor.label(m.item,m.qty)).join(', ');
+    $('moveQuestion').textContent = desc+' en '+section.toLowerCase()+'.';
+    $('moveDialog').showModal();
+    say(desc+'. Di Sara confirma o Sara cancela.');
+  }
+  function finishProposal(confirm) {
+    if (!proposed) return;
+    const moves = proposed; proposed = null; $('moveDialog').close();
+    if (confirm) enqueue(moves); else say('Movimiento cancelado.');
+  }
+  function openReset() {
+    if (queue.length || draining) { say('Espera a que se guarden los movimientos antes de reiniciar.'); return; }
+    resetOpen = true; $('resetDialog').showModal(); say('¿Quieres reiniciar ambas secciones? Di Sara confirma o Sara cancela.');
+  }
+  function closeReset(confirm) {
+    if (!resetOpen) return;
+    resetOpen = false; $('resetDialog').close();
+    if (confirm) {
+      if (!ready || queue.length) { say('No se puede reiniciar todavía.'); return; }
+      queue.push({id:uid(),op:'RESET',confirmed:true}); persist(); drain();
+    } else say('Reinicio cancelado.');
+  }
+  async function handle(cmd) {
+    if (proposed) {
+      if (cmd.type === 'CONFIRM') finishProposal(true);
+      else if (cmd.type === 'CANCEL' || cmd.type === 'STOP') finishProposal(false);
+      return;
+    }
+    if (resetOpen) {
+      if (cmd.type === 'CONFIRM') closeReset(true);
+      else if (cmd.type === 'CANCEL' || cmd.type === 'STOP') closeReset(false);
+      return;
+    }
+    if (cmd.type === 'STOP') { setLife('off'); return; }
+    if (cmd.type === 'CONTINUE') { setLife('live'); return; }
+    if (cmd.type === 'PAUSE') { setLife('paused'); return; }
+    if (life !== 'live') return;
+    if (cmd.type === 'RESET') { openReset(); return; }
+    if (cmd.type === 'MODE') { selectMode(cmd.mode); return; }
+    if (mode !== 'BETA') { say('El modo alfa está pendiente de desarrollo.'); return; }
+    if (cmd.type === 'SECTION') { selectSection(cmd.section); return; }
+    if (cmd.type === 'MOVE') {
+      if ($('strict').checked) propose(cmd.moves); else enqueue(cmd.moves);
+      return;
+    }
+    if (cmd.type === 'TOTAL' || cmd.type === 'ALL') {
+      if (!ready) { say('La hoja todavía no está conectada.'); return; }
+      if (queue.length) { say('Hay movimientos pendientes de guardar.'); return; }
+      try {
+        const fresh = await rpc('getSARA'); apply(fresh);
+      } catch (e) { error(errorText(e)); say('No he podido consultar la hoja.'); return; }
+      if (queue.length) { say('Hay movimientos pendientes de guardar.'); return; }
+      if (cmd.type === 'TOTAL') {
+        const n = state[section][cmd.item];
+        say('Tienes '+n+' '+SaraMotor.label(cmd.item,n)+' en '+section.toLowerCase()+'.');
+      } else {
+        say(sections.map(sec => sec+'. '+SaraMotor.items.map(i => {
+          const n = state[sec][i]; return n+' '+SaraMotor.label(i,n);
+        }).join(', ')+'.').join(' '));
+      }
+    }
+  }
+  $('start').addEventListener('contextmenu',e => e.preventDefault());
+  $('start').addEventListener('click', () => {
+    if (window.saraIsConnected && !window.saraIsConnected()) {
+      $('connectPanel').open = true; error('Conecta primero con la URL y la clave privada.'); return;
+    }
+    if (longPressed) { longPressed = false; return; }
+    setLife(life === 'off' ? 'live' : life === 'live' ? 'paused' : 'live');
+  });
+  let holdTimer, longPressed = false;
+  $('start').addEventListener('pointerdown', () => {
+    longPressed = false;
+    holdTimer = setTimeout(() => { longPressed = true; openReset(); }, 3000);
+  });
+  ['pointerup','pointercancel','pointerleave'].forEach(ev => $('start').addEventListener(ev,() => clearTimeout(holdTimer)));
+  $('alfa').onclick = () => selectMode('ALFA'); $('beta').onclick = () => selectMode('BETA');
+  $('entradas').onclick = () => selectSection('ENTRADAS'); $('salidas').onclick = () => selectSection('SALIDAS');
+  $('cancelMove').onclick = () => finishProposal(false);
+  $('confirmMove').onclick = () => finishProposal(true);
+  $('moveDialog').addEventListener('cancel',e => { e.preventDefault(); finishProposal(false); });
+  $('cancelReset').onclick = () => closeReset(false); $('confirmReset').onclick = () => closeReset(true);
+  $('resetDialog').addEventListener('cancel',e => { e.preventDefault(); closeReset(false); });
+  $('testForm').onsubmit = e => {
+    e.preventDefault();
+    if (life === 'off') { error('Pulsa START primero.'); return; }
+    const phrase = SaraMotor.norm($('testInput').value);
+    const cmd = phrase.startsWith('SARA ') ? SaraMotor.parse(phrase) : null;
+    if (!cmd) { error('Comando no reconocido.'); return; }
+    $('testInput').value = ''; handle(cmd);
+  };
+  $('retry').onclick = async () => { blocked = false; await refresh(); drain(); };
+  async function refresh() {
+    if (window.saraIsConnected && !window.saraIsConnected()) return;
+    try { const r = await rpc('getSARA'); apply(r); if (!blocked) error(''); if (!draining && !blocked) drain(); }
+    catch (e) { if (!ready) $('sync').textContent = 'Sin conexión'; error(errorText(e)); }
+  }
+  document.addEventListener('visibilitychange',() => {
+    if (document.hidden) {
+      if (life !== 'off') { life = 'off'; stopRecognition(); render(); $('message').textContent = 'Escucha detenida al salir de la aplicación.'; }
+    } else refresh();
+  });
+  window.addEventListener('online',refresh);
+  window.addEventListener('sara-connected',refresh);
+  render(); refresh();
+  setInterval(() => { if (!document.hidden && !draining && !blocked) refresh(); },15000);
+})();
+</script>
+
+</body>
+</html>
