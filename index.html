@@ -189,37 +189,27 @@ const SaraMotor = (() => {
   let endpoint = '', key = '';
   const $ = id => document.getElementById(id);
   const valid = s => /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(s);
-  function request(url, secret, method, arg) {
-    return new Promise((resolve,reject) => {
-      const id = crypto.randomUUID();
-      const frame = document.createElement('iframe');
-      frame.name = 'sara_'+id; frame.hidden = true;
-      const form = document.createElement('form');
-      form.method = 'POST'; form.action = url; form.target = frame.name; form.hidden = true;
-      const input = document.createElement('input'); input.name = 'payload'; input.type = 'hidden';
-      input.value = JSON.stringify({key:secret,method,arg,origin:location.origin,requestId:id});
-      form.append(input);
-      let timer;
-      function cleanup() {
-        clearTimeout(timer); window.removeEventListener('message',receive); form.remove(); frame.remove();
-      }
-      function receive(ev) {
-        const d = ev.data;
-        // HtmlService puede usar un iframe anidado en googleusercontent.com.
-        if (!/^https:\/\/([a-z0-9-]+\.)*googleusercontent\.com$/i.test(ev.origin) &&
-            ev.origin !== 'https://script.google.com') return;
-        if (!d || d.channel !== 'sara-frame-v1' || d.id !== id) return;
-        cleanup();
-        if (!d.data || !d.data.ok) reject(new Error(d.data?.error || 'Solicitud rechazada.'));
-        else resolve(d.data.result);
-      }
-      window.addEventListener('message',receive);
-      timer = setTimeout(() => {
-        cleanup(); reject(new Error('Sin respuesta. Revisa la URL y el acceso de la implementación.'));
-      },45000);
-      document.body.append(frame,form);
-      form.submit();
-    });
+  async function request(url, secret, method, arg) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 35000);
+    try {
+      const response = await fetch(url, {
+        method:'POST', mode:'cors', credentials:'omit', redirect:'follow',
+        headers:{'Content-Type':'text/plain;charset=UTF-8'},
+        body:JSON.stringify({key:secret,method,arg}), signal:controller.signal
+      });
+      if (!response.ok) throw new Error('Apps Script devolvió HTTP '+response.status+'.');
+      const body = await response.text();
+      let data;
+      try { data = JSON.parse(body); }
+      catch (_) { throw new Error('Apps Script devolvió una página en lugar de JSON. Revisa la versión de la implementación.'); }
+      if (!data.ok) throw new Error(data.error || 'Solicitud rechazada.');
+      return data.result;
+    } catch (e) {
+      if (e.name === 'AbortError') throw new Error('Tiempo de conexión agotado.');
+      if (e instanceof TypeError) throw new Error('El navegador bloqueó la conexión o falló la red. Revisa la consola del navegador y los permisos de la implementación.');
+      throw e;
+    } finally { clearTimeout(timer); }
   }
   $('connectForm').onsubmit = async ev => {
     ev.preventDefault();
@@ -247,7 +237,6 @@ const SaraMotor = (() => {
     return request(endpoint,key,method,arg);
   };
 })();
-
 </script>
 <script>
 (() => {
